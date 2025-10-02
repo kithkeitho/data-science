@@ -1,0 +1,35 @@
+# notebooks/01_baseline.ipynb
+import pandas as pd
+
+# Load datasets (example paths; replace with your sources)
+network_logs = pd.read_csv('data/network_logs.csv', parse_dates=['timestamp'])
+access_logs  = pd.read_csv('data/access_logs.csv',  parse_dates=['timestamp'])
+emails       = pd.read_csv('data/emails.csv',       parse_dates=['timestamp'])
+
+# Standardize user_id across datasets
+def normalize_user_id(df, key='user_id'):
+    df[key] = df[key].astype(str).str.lower().str.strip()
+    return df
+
+network_logs = normalize_user_id(network_logs, 'user_id')
+access_logs  = normalize_user_id(access_logs, 'user_id')
+emails       = normalize_user_id(emails, 'sender')
+
+# Baseline for a simple example: compute daily access counts per user
+def daily_metric(df, user_col, time_col):
+    df = df.copy()
+    df['date'] = df[time_col].dt.date
+    return df.groupby([user_col, 'date']).size().reset_index(name='count')
+
+daily_access = daily_metric(access_logs, 'user_id', 'timestamp')
+
+# Basic anomaly: z-score of daily counts per user
+from scipy.stats import zscore
+daily_access['z'] = daily_access.groupby('user_id')['count'].transform(lambda x: zscore(x).fillna(0))
+daily_access['anomalous'] = daily_access['z'].abs() > 2
+
+# Merge signals for a simple risk score example
+risk_panel = daily_access[['user_id', 'date', 'anomalous']].copy()
+risk_panel['risk'] = risk_panel['anomalous'].astype(int) * 1  # simple placeholder
+
+# Visualization (optional, in a separate notebook/file)
